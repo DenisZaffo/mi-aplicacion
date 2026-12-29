@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Convocatorias Basketball</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-gray-100">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        function App() {
+            const [step, setStep] = useState(1);
+            const [config, setConfig] = useState(() => {
+                const saved = localStorage.getItem('basketConfig');
+                return saved ? JSON.parse(saved) : {
+                    teamName: '',
+                    players: [],
+                    maxConvocados: 12
+                };
+            });
+            const [newPlayer, setNewPlayer] = useState({ name: '', lowaBaja: false, bajaHasta: '', descansaHasta: '' });
+            const [editingIndex, setEditingIndex] = useState(null);
+            const [match, setMatch] = useState({
+                rival: '',
+                date: '',
+                time: '',
+                place: '',
+                meetingTime: ''
+            });
+
+            const calculateMeetingTime = (time) => {
+                if (!time) return '';
+                const [hours, mins] = time.split(':').map(Number);
+                const totalMins = hours * 60 + mins - 45;
+                const newHours = Math.floor(totalMins / 60) % 24;
+                const newMins = totalMins % 60;
+                return `${String(newHours).padStart(2, '0')}:${String(newMins).padStart(2, '0')}`;
+            };
+            const [convocados, setConvocados] = useState({});
+            const [messagePreview, setMessagePreview] = useState('');
+
+            useEffect(() => {
+                localStorage.setItem('basketConfig', JSON.stringify(config));
+            }, [config]);
+
+            const addPlayer = (position = 'after') => {
+                if (newPlayer.name.trim()) {
+                    const player = {
+                        name: newPlayer.name,
+                        lowaBaja: newPlayer.lowaBaja,
+                        bajaHasta: newPlayer.bajaHasta,
+                        descansaHasta: newPlayer.descansaHasta
+                    };
+
+                    let newPlayers;
+                    if (editingIndex !== null) {
+                        newPlayers = [...config.players];
+                        newPlayers[editingIndex] = player;
+                        setEditingIndex(null);
+                    } else {
+                        const insertPos = position === 'after' ? config.players.length : Math.max(0, config.players.length);
+                        newPlayers = [...config.players.slice(0, insertPos), player, ...config.players.slice(insertPos)];
+                    }
+                    setConfig({...config, players: newPlayers});
+                    setNewPlayer({name: '', lowaBaja: false, bajaHasta: '', descansaHasta: ''});
+                }
+            };
+
+            const removePlayer = (index) => {
+                setConfig({...config, players: config.players.filter((_, i) => i !== index)});
+            };
+
+            const editPlayer = (index) => {
+                setNewPlayer(config.players[index]);
+                setEditingIndex(index);
+            };
+
+            // Paso 1: Configuración inicial
+            const handleStep1 = () => {
+                if (config.teamName.trim() && config.players.length > 0) {
+                    const initialConvocados = {};
+                    config.players.forEach(p => {
+                        initialConvocados[p.name] = !p.lowaBaja && !p.descansaHasta;
+                    });
+                    setConvocados(initialConvocados);
+                    setStep(2);
+                }
+            };
+
+            // Paso 2: Datos del partido
+            const handleStep2 = () => {
+                if (match.rival && match.date && match.time && match.place && match.meetingTime) {
+                    setStep(3);
+                }
+            };
+
+            // Paso 3: Generar mensaje
+            const generateMessage = () => {
+                const convocadosList = config.players
+                    .filter(p => convocados[p.name])
+                    .map(p => `✓ ${p.name}`)
+                    .join('\n');
+
+                const descansosInfo = config.players
+                    .filter(p => p.descansaHasta && !convocados[p.name])
+                    .map(p => `${p.name}`)
+                    .join(', ');
+
+                let message = `CONVOCATORIA - ${config.teamName}
+
+*Rival:* ${match.rival}
+*Fecha:* ${match.date}
+*Hora del partido:* ${match.time}
+*Lugar:* ${match.place}
+*Hora convocatoria:* ${match.meetingTime}
+
+*Jugadores convocados:*
+${convocadosList}`;
+
+                if (descansosInfo) message += `\n*Descansan:* ${descansosInfo}`;
+
+                setMessagePreview(message);
+                setStep(4);
+            };
+
+            // Compartir por WhatsApp
+            const shareWhatsApp = () => {
+                const encodedMessage = encodeURIComponent(messagePreview);
+                window.open(`https://wa.me/?text=${encodedMessage}`, '_blank');
+            };
+
+            // Copiar al portapapeles
+            const copyToClipboard = () => {
+                navigator.clipboard.writeText(messagePreview);
+                alert('¡Mensaje copiado!');
+            };
+
+            return (
+                <div class="min-h-screen bg-gradient-to-b from-orange-50 to-gray-100 p-4">
+                    <div class="max-w-md mx-auto">
+                        {/* Header */}
+                        <div class="text-center mb-8 mt-4">
+                            <h1 class="text-3xl font-bold text-orange-600">CONVOCATORIAS</h1>
+                            <p class="text-gray-600 text-sm mt-2">Equipo: {config.teamName || 'Sin configurar'}</p>
+                        </div>
+
+                        {/* PASO 1 */}
+                        {step === 1 && (
+                            <div class="bg-white rounded-lg shadow-lg p-6 space-y-4">
+                                <h2 class="text-xl font-bold text-gray-800">Configuracion</h2>
+
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 mb-2">Equipo</label>
+                                        <input
+                                            type="text"
+                                            value={config.teamName}
+                                            onChange={(e) => setConfig({...config, teamName: e.target.value})}
+                                            placeholder="Ej: Dragons"
+                                            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 mb-2">Max. convocados</label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            value={config.maxConvocados}
+                                            onChange={(e) => setConfig({
+                                                ...config,
+                                                maxConvocados: Math.max(1, parseInt(e.target.value) || 1)
+                                            })}
+                                            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div class="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                                    <p class="text-sm text-blue-800">{config.players.length} jugadores</p>
+                                </div>
+
+                                <hr class="my-3" />
+
+                                <div class="grid grid-cols-2 gap-4 h-80">
+                                    {/* Columna izquierda: Lista de jugadores */}
+                                    <div class="border border-gray-300 rounded-lg overflow-hidden flex flex-col">
+                                        <div class="bg-gray-100 p-2 font-bold text-sm border-b">Jugadores</div>
+                                        <div class="overflow-y-auto flex-1 space-y-1 p-2">
+                                            {config.players.map((player, index) => (
+                                                <button
+                                                    key={index}
+                                                    onClick={() => editPlayer(index)}
+                                                    class={`w-full text-left p-2 rounded text-sm transition ${
+                                                        editingIndex === index
+                                                            ? 'bg-orange-200 border border-orange-400'
+                                                            : 'bg-gray-50 border border-gray-200 hover:bg-gray-100'
+                                                    }`}
+                                                >
+                                                    <p class="font-semibold">{player.name}</p>
+                                                    <div class="text-xs text-gray-600">
+                                                        {player.lowaBaja && <span>Baja</span>}
+                                                        {player.descansaHasta && player.lowaBaja && <span> | </span>}
+                                                        {player.descansaHasta && <span>Descansa</span>}
+                                                    </div>
+                                                </button>
+                                            ))}
+                                            {config.players.length === 0 && (
+                                                <p class="text-gray-500 text-xs text-center py-4">Sin jugadores</p>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* Columna derecha: Edicion */}
+                                    <div class="border border-gray-300 rounded-lg overflow-hidden flex flex-col">
+                                        <div class="bg-gray-100 p-2 font-bold text-sm border-b">Detalles</div>
+                                        <div class="overflow-y-auto flex-1 p-3 space-y-3">
+                                            <div>
+                                                <label class="block text-xs font-medium text-gray-700 mb-1">Nombre</label>
+                                                <input
+                                                    type="text"
+                                                    value={newPlayer.name}
+                                                    onChange={(e) => setNewPlayer({...newPlayer, name: e.target.value})}
+                                                    placeholder="Nombre"
+                                                    class="w-full px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+                                                />
+                                            </div>
+
+                                            <label class="flex items-center p-2 bg-red-50 rounded border border-red-200 cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={newPlayer.lowaBaja}
+                                                    onChange={(e) => setNewPlayer({...newPlayer, lowaBaja: e.target.checked})}
+                                                    class="w-4 h-4 text-red-600 rounded"
+                                                />
+                                                <span class="ml-2 text-xs text-gray-800 font-medium">Baja temporal</span>
+                                            </label>
+
+                                            {newPlayer.lowaBaja && (
+                                                <div>
+                                                    <label class="block text-xs font-medium text-gray-700 mb-1">Hasta</label>
+                                                    <input
+                                                        type="date"
+                                                        value={newPlayer.bajaHasta}
+                                                        onChange={(e) => setNewPlayer({...newPlayer, bajaHasta: e.target.value})}
+                                                        class="w-full px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+                                                    />
+                                                </div>
+                                            )}
+
+                                            <div>
+                                                <label class="block text-xs font-medium text-gray-700 mb-1">Indisponible dia</label>
+                                                <input
+                                                    type="date"
+                                                    value={newPlayer.descansaHasta}
+                                                    onChange={(e) => setNewPlayer({...newPlayer, descansaHasta: e.target.value})}
+                                                    class="w-full px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+                                                />
+                                            </div>
+
+                                            <div class="pt-2 space-y-2">
+                                                {editingIndex !== null ? (
+                                                    <>
+                                                        <button
+                                                            onClick={() => addPlayer('after')}
+                                                            disabled={!newPlayer.name.trim()}
+                                                            class="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white font-bold py-1 rounded text-xs"
+                                                        >
+                                                            Guardar
+                                                        </button>
+                                                        <button
+                                                            onClick={() => removePlayer(editingIndex)}
+                                                            class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-1 rounded text-xs"
+                                                        >
+                                                            Eliminar
+                                                        </button>
+                                                        <button
+                                                            onClick={() => {setEditingIndex(null); setNewPlayer({name: '', lowaBaja: false, bajaHasta: '', descansaHasta: ''});}}
+                                                            class="w-full bg-gray-500 hover:bg-gray-600 text-white font-bold py-1 rounded text-xs"
+                                                        >
+                                                            Cancelar
+                                                        </button>
+                                                    </>
+                                                ) : (
+                                                    <button
+                                                        onClick={() => addPlayer('after')}
+                                                        disabled={!newPlayer.name.trim()}
+                                                        class="w-full bg-green-600 hover:bg-green-700 disabled:bg-gray-400 text-white font-bold py-1 rounded text-xs"
+                                                    >
+                                                        Anadir
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button
+                                    onClick={handleStep1}
+                                    disabled={!config.teamName.trim() || config.players.length === 0}
+                                    class="w-full bg-orange-600 hover:bg-orange-700 disabled:bg-gray-400 text-white font-bold py-3 rounded-lg transition"
+                                >
+                                    Continuar
+                                </button>
+                            </div>
+                        )}
+
+                        {/* PASO 2 */}
+                        {step === 2 && (
+                            <div class="bg-white rounded-lg shadow-lg p-6 space-y-4">
+                                <h2 class="text-xl font-bold text-gray-800">Datos del Partido</h2>
+
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">Rival</label>
+                                    <input
+                                        type="text"
+                                        value={match.rival}
+                                        onChange={(e) => setMatch({...match, rival: e.target.value})}
+                                        placeholder="Ej: Team Phoenix"
+                                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                                    />
+                                </div>
+
+                                <div class="grid grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 mb-2">Fecha</label>
+                                        <input
+                                            type="date"
+                                            value={match.date}
+                                            onChange={(e) => setMatch({...match, date: e.target.value})}
+                                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 mb-2">Hora partido</label>
+                                        <input
+                                            type="time"
+                                            value={match.time}
+                                            onChange={(e) => setMatch({
+                                                ...match,
+                                                time: e.target.value,
+                                                meetingTime: calculateMeetingTime(e.target.value)
+                                            })}
+                                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">Lugar</label>
+                                    <input
+                                        type="text"
+                                        value={match.place}
+                                        onChange={(e) => setMatch({...match, place: e.target.value})}
+                                        placeholder="Ej: Polideportivo Municipal"
+                                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">Hora convocatoria</label>
+                                    <input
+                                        type="time"
+                                        value={match.meetingTime}
+                                        onChange={(e) => setMatch({...match, meetingTime: e.target.value})}
+                                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                                    />
+                                    <p class="text-xs text-gray-500 mt-1">Se calcula automáticamente 45 min antes del partido</p>
+                                </div>
+
+                                <div class="flex gap-2">
+                                    <button
+                                        onClick={() => setStep(1)}
+                                        class="flex-1 bg-gray-400 hover:bg-gray-500 text-white font-bold py-3 rounded-lg transition"
+                                    >
+                                        ← Atrás
+                                    </button>
+                                    <button
+                                        onClick={handleStep2}
+                                        disabled={!match.rival || !match.date || !match.time || !match.place || !match.meetingTime}
+                                        class="flex-1 bg-orange-600 hover:bg-orange-700 disabled:bg-gray-400 text-white font-bold py-3 rounded-lg transition"
+                                    >
+                                        Continuar →
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* PASO 3 */}
+                        {step === 3 && (() => {
+                            const convocadosCount = Object.values(convocados).filter(v => v).length;
+                            return (
+                            <div class="bg-white rounded-lg shadow-lg p-6 space-y-4">
+                                <h2 class="text-xl font-bold text-gray-800">Seleccionar Convocados</h2>
+                                <p class="text-sm text-gray-600">Desmarca a los que descansan</p>
+
+                                <div class={`rounded-lg p-3 ${convocadosCount > config.maxConvocados ? 'bg-red-50 border border-red-300' : 'bg-green-50 border border-green-300'}`}>
+                                    <p class={`text-sm font-semibold ${convocadosCount > config.maxConvocados ? 'text-red-800' : 'text-green-800'}`}>
+                                        {convocadosCount > config.maxConvocados
+                                            ? `❌ Demasiados: ${convocadosCount} / ${config.maxConvocados}`
+                                            : `✅ ${convocadosCount} / ${config.maxConvocados} convocados`}
+                                    </p>
+                                </div>
+
+                                <div class="space-y-2 max-h-96 overflow-y-auto">
+                                    {config.players.map(player => {
+                                        const isChecked = convocados[player.name];
+                                        const wouldExceedLimit = !isChecked && convocadosCount >= config.maxConvocados;
+                                        const isBaja = player.lowaBaja;
+                                        return (
+                                            <label key={player.name} class={`flex items-center p-3 rounded-lg cursor-pointer transition ${wouldExceedLimit ? 'bg-gray-200 opacity-50 cursor-not-allowed' : isBaja ? 'bg-red-50 hover:bg-red-100' : 'bg-gray-50 hover:bg-gray-100'}`}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isChecked}
+                                                    disabled={wouldExceedLimit}
+                                                    onChange={(e) => setConvocados({
+                                                        ...convocados,
+                                                        [player.name]: e.target.checked
+                                                    })}
+                                                    class="w-5 h-5 text-orange-600 rounded disabled:opacity-50"
+                                                />
+                                                <span class={`ml-3 ${wouldExceedLimit ? 'text-gray-500' : 'text-gray-800'}`}>
+                                                    {player.name}
+                                                    {isBaja && <span class="ml-2 text-red-600 text-xs">[Baja]</span>}
+                                                    {player.descansaHasta && <span class="ml-2 text-orange-600 text-xs">[Descansa]</span>}
+                                                </span>
+                                            </label>
+                                        );
+                                    })}
+                                </div>
+
+                                <div class="flex gap-2">
+                                    <button
+                                        onClick={() => setStep(2)}
+                                        class="flex-1 bg-gray-400 hover:bg-gray-500 text-white font-bold py-3 rounded-lg transition"
+                                    >
+                                        ← Atrás
+                                    </button>
+                                    <button
+                                        onClick={generateMessage}
+                                        disabled={convocadosCount > config.maxConvocados}
+                                        class="flex-1 bg-orange-600 hover:bg-orange-700 disabled:bg-gray-400 text-white font-bold py-3 rounded-lg transition"
+                                    >
+                                        Generar Mensaje →
+                                    </button>
+                                </div>
+                            </div>
+                            );
+                        })()}
+
+                        {/* PASO 4 */}
+                        {step === 4 && (
+                            <div class="bg-white rounded-lg shadow-lg p-6 space-y-4">
+                                <h2 class="text-xl font-bold text-gray-800">Convocatoria Lista</h2>
+
+                                <div class="bg-gray-50 border-2 border-orange-200 rounded-lg p-4 max-h-96 overflow-y-auto">
+                                    <p class="whitespace-pre-wrap text-sm font-mono text-gray-800">{messagePreview}</p>
+                                </div>
+
+                                <div class="flex gap-2">
+                                    <button
+                                        onClick={() => setStep(3)}
+                                        class="flex-1 bg-gray-400 hover:bg-gray-500 text-white font-bold py-2 rounded-lg transition text-sm"
+                                    >
+                                        Editar
+                                    </button>
+                                    <button
+                                        onClick={copyToClipboard}
+                                        class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 rounded-lg transition text-sm"
+                                    >
+                                        📋 Copiar
+                                    </button>
+                                </div>
+
+                                <button
+                                    onClick={shareWhatsApp}
+                                    class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-lg transition"
+                                >
+                                    📱 Compartir por WhatsApp
+                                </button>
+
+                                <button
+                                    onClick={() => {
+                                        setStep(2);
+                                        setMatch({rival: '', date: '', time: '', place: '', meetingTime: ''});
+                                        setMessagePreview('');
+                                    }}
+                                    class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-2 rounded-lg transition text-sm"
+                                >
+                                    Nueva Convocatoria
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>
